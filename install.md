@@ -31,7 +31,7 @@ before creating or changing a profile.
 | --- | --- |
 | GIMP | 3.x |
 | Python | 3.9+ |
-| `dcc-mcp-core` | 0.19.91 or newer, below 1.0 |
+| `dcc-mcp-core` | 0.22.2 or newer, below 1.0 |
 
 When `--python` is omitted, the installer checks for a Python executable next
 to GIMP and then falls back to the interpreter running the CLI. Set
