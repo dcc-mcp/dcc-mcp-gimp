@@ -37,9 +37,51 @@ When `--python` is omitted, the installer checks for a Python executable next
 to GIMP and then falls back to the interpreter running the CLI. Set
 `DCC_MCP_INSTALL_PYTHON` or pass `--python` to choose explicitly.
 
-## Agent quick path
+## Standard CLI path
 
-Install the package into the interpreter that will run the adapter:
+Install the official `dccmcp` executable from the
+[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). It is the
+standard catalog, skill-loading, discovery, and tool-call surface. Older
+installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
+arguments with whichever name is available. Review the installer before
+running it, then confirm the executable:
+
+```sh
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+sh ./install-cli.sh
+dccmcp --version
+```
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
+& .\install-cli.ps1
+dccmcp --version
+```
+
+Windows users can also use `winget install --id DccMcp.DccMcpCli --exact`;
+macOS users can use `brew tap dcc-mcp/tap && brew install dccmcp`.
+
+Install the adapter and its bundled skill from the catalog, then load the
+skill into the running GIMP adapter:
+
+```bash
+dccmcp marketplace search --query dcc-mcp-gimp
+dccmcp marketplace install dcc-mcp-gimp --reload
+dccmcp load-skill gimp-session --dcc-type gimp
+```
+
+After the adapter is running, check discovery with `dccmcp list --dcc-type gimp`
+and `dccmcp search --query "gimp image" --dcc-type gimp`. Restart the adapter or
+GIMP after installation when discovery still shows the previous tool set.
+
+## Host-side supplement
+
+The following path is for Python-only or host-side environments that do not use
+the shared CLI. It stages the GIMP plug-in and receipt but does not install the
+`dccmcp` control plane or register the adapter in the CLI catalog. Install the
+package into the interpreter that will run the adapter:
 
 ```bash
 python -m pip install dcc-mcp-gimp
@@ -76,9 +118,9 @@ committed, but live readiness still requires the host steps in
 adapter with the exact selected Python interpreter, and run the context-bound
 verification command. Do not treat installed files alone as usable.
 
-## Manual path
+## Manual host setup
 
-The standard command automates plug-in registration by staging the bundled
+The host-side command automates plug-in registration by staging the bundled
 script into GIMP's profile, moving an existing version to an adjacent backup,
 and committing the replacement and receipt. It never deletes the active
 plug-in before a staged replacement is available.

@@ -41,25 +41,64 @@ This block is generated from the catalog entry in
 Re-run the generator after changing the catalog.
 <!-- dcc-mcp-coverage-pointer:end -->
 
-## Install
+## Install and enable
 
-See the canonical [Install SOP v1 guide](install.md) for agent-first plan,
-status, verification, upgrade, uninstall, receipts, exit codes, and platform
-troubleshooting.
+The DCC-MCP CLI is the standard installation and activation path. Install the
+official `dccmcp` executable from the
+[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
+installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
+arguments with whichever name is available.
+
+```sh
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+sh ./install-cli.sh
+dccmcp --version
+```
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
+& .\install-cli.ps1
+dccmcp --version
+```
+
+Windows users can also use `winget install --id DccMcp.DccMcpCli --exact`;
+macOS users can use `brew tap dcc-mcp/tap && brew install dccmcp`. See the CLI
+repository for release assets and platform details.
+
+Install the adapter and its bundled GIMP skill from the catalog, then load the
+skill into the running adapter:
 
 ```bash
-pip install dcc-mcp-gimp
+dccmcp marketplace search --query dcc-mcp-gimp
+dccmcp marketplace install dcc-mcp-gimp --reload
+dccmcp load-skill gimp-session --dcc-type gimp
+```
+
+Check that discovery exposes the typed GIMP tools:
+
+```bash
+dccmcp list --dcc-type gimp
+dccmcp search --query "gimp image" --dcc-type gimp
+```
+
+For a Python-only or host-side installation that does not use the shared CLI,
+the wheel remains a supplement. It stages the GIMP 3 plug-in and its receipt
+but does not register the adapter with the CLI catalog. After installing the
+plug-in, configure at least one allowed file root before launching GIMP and the
+adapter:
+
+```bash
+python -m pip install dcc-mcp-gimp
 dcc-mcp-gimp install --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+export DCC_MCP_GIMP_ALLOWED_ROOTS=/absolute/project/root
 dcc-mcp-gimp verify --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
 dcc-mcp-gimp-doctor
 ```
 
-Set at least one allowed file root before launching GIMP and the MCP server:
-
-```bash
-export DCC_MCP_GIMP_ALLOWED_ROOTS=/absolute/project/root
-dcc-mcp-gimp
-```
+See the canonical [Install SOP v1 guide](install.md) for the agent-first plan,
+status, upgrade, uninstall, receipts, exit codes, and platform troubleshooting.
 
 On Windows, separate multiple roots with `;`; on POSIX, use `:`. The plug-in and
 client share a per-user token at `~/.dcc-mcp/gimp-bridge-token` by default. An
@@ -67,7 +106,7 @@ explicit token may instead be supplied through `DCC_MCP_GIMP_BRIDGE_TOKEN` and
 must contain at least 32 characters. Token values are never returned by status
 or diagnostics.
 
-Restart GIMP after installation. Its no-argument persistent
+For the wheel path, restart GIMP after installation. Its no-argument persistent
 `python-fu-dcc-mcp-gimp-bridge` procedure starts automatically. Follow the
 machine-executable `next_steps` to start the adapter with the selected Python
 and verify the exact host instance. The MCP endpoint defaults to
