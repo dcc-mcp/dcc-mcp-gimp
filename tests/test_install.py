@@ -21,8 +21,8 @@ def _target_metadata(python_path):
     return {
         "python_executable": str(Path(python_path).resolve()),
         "core": {
-            "version": "0.19.91",
-            "module_version": "0.19.91",
+            "version": "0.22.2",
+            "module_version": "0.22.2",
             "module_path": str(repository / "tests" / "core-origin.py"),
             "owned": True,
         },
