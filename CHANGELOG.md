@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.1](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.6.0...v0.6.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* verify standalone GIMP GUI readiness through typed MCP ([#22](https://github.com/dcc-mcp/dcc-mcp-gimp/issues/22)) ([26c004c](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/26c004cc416a09642b58421eec9ab23a288e549b))
+
+
+### Documentation
+
+* refresh the generated DCC-MCP host matrix pointer ([99f6d1e](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/99f6d1e22067ae4ef1f37b5c080075fa802a6e57))
+* refresh the generated DCC-MCP host matrix pointer ([9e2aa10](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/9e2aa100dcc8320f242c0b0c6a91a609ed207d0e))
+* refresh the generated DCC-MCP host matrix pointer ([#26](https://github.com/dcc-mcp/dcc-mcp-gimp/issues/26)) ([3b8aa3d](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/3b8aa3dd45dbbad58b803987fbb25574de2bfa4a))
+
 ## [0.6.0](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.5.0...v0.6.0) (2026-10-17)
 
 
