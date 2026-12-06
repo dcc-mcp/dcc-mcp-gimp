@@ -75,16 +75,19 @@ session's PATH first. On macOS you can use
 release assets and platform details.
 
 Install the adapter from the catalog and follow the returned `next_steps`. The
-plan is a preview that changes no local state. Confirm `adapter.version`,
-`adapter.min_core_version`, and `adapter.install.instructions_url` resolve to
-this adapter (GIMP `0.6.1`, Core floor `0.22.2`, `main/install.md`) before
-`--execute`; the separately published catalog may briefly lag a release, in
-which case use the wheel supplement below. `dccmcp install` installs the
-adapter package; it does not install or configure the GIMP host plug-in:
+plan is a preview: it does not install the adapter, but it may refresh and
+cache the signed catalog. Pin the version so a stale catalog cannot silently
+select an older build, and check `adapter.version` (`0.6.1`) and
+`adapter.min_core_version` (`0.22.2`) before `--execute`. The catalog publishes
+the host-setup runbook as an immutable commit-pinned raw URL in
+`adapter.install.instructions_url`; follow that URL rather than a `main` URL.
+If the catalog lacks 0.6.1 the command fails instead of installing a stale
+build — use the wheel supplement below. `dccmcp install` installs the adapter
+package; it does not install or configure the GIMP host plug-in:
 
 ```bash
-dccmcp install --dcc-type gimp --json          # review the plan and next_steps
-dccmcp install --dcc-type gimp --python /path/to/python --execute
+dccmcp install --dcc-type gimp --version 0.6.1 --json   # review the plan and next_steps
+dccmcp install --dcc-type gimp --version 0.6.1 --python /path/to/python --execute
 ```
 
 Before opening or saving files, set at least one allowed file root, then start
@@ -115,13 +118,18 @@ dccmcp search --query "gimp image" --dcc-type gimp
 
 For a Python-only or host-side installation that does not use the shared CLI,
 the wheel remains a supplement. It stages the GIMP 3 plug-in and its receipt
-but does not register the adapter with the CLI catalog:
+but does not register the adapter with the CLI catalog. Install the pinned
+wheel with the exact interpreter that will run the adapter. Invoke every
+lifecycle verb through that interpreter's `-m dcc_mcp_gimp` form so a bare
+console script on `PATH` cannot select a different environment, and pass
+`--python` explicitly so interpreter preflight does not pick a companion Python
+beside GIMP instead:
 
 ```bash
-pip install dcc-mcp-gimp
-dcc-mcp-gimp install --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
-dcc-mcp-gimp verify --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
-dcc-mcp-gimp-doctor
+/path/to/python -m pip install "dcc-mcp-gimp==0.6.1"
+/path/to/python -m dcc_mcp_gimp install --yes --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+/path/to/python -m dcc_mcp_gimp verify --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+/path/to/python -c "from dcc_mcp_gimp.install import doctor_main; doctor_main()"
 ```
 
 See the canonical [Install SOP v1 guide](install.md) for the full agent-first
