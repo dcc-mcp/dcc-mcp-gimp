@@ -37,26 +37,121 @@ When `--python` is omitted, the installer checks for a Python executable next
 to GIMP and then falls back to the interpreter running the CLI. Set
 `DCC_MCP_INSTALL_PYTHON` or pass `--python` to choose explicitly.
 
-## Agent quick path
+## Standard CLI path
 
-Install the package into the interpreter that will run the adapter:
+The DCC-MCP CLI is the standard catalog, skill-loading, discovery, and
+tool-call surface. Install the official `dccmcp` executable from the
+[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
+installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
+arguments with whichever name is available. Review the installer before
+running it, then confirm the executable:
 
-```bash
-python -m pip install dcc-mcp-gimp
+```sh
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+sh ./install-cli.sh
+# The standalone installer puts dccmcp in ~/.local/bin by default.
+export PATH="$HOME/.local/bin:$PATH"  # or the directory set by DCC_MCP_INSTALL_DIR
+dccmcp --version
 ```
 
-Inspect the host, interpreter, profile, and current installation without
-changing files:
+Persist that directory in your shell profile (for example `~/.bashrc` or
+`~/.zshrc`) so `dccmcp` is available in later sessions. On Windows, use the
+official PowerShell installer:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
+& .\install-cli.ps1
+```
+
+The PowerShell installer updates only the user PATH and does not change the
+current process. **Open a new terminal** before running any `dccmcp` command,
+or add the install directory to the current session first:
+
+```powershell
+$env:Path = "$env:LOCALAPPDATA\dcc-mcp\bin;$env:Path"
+dccmcp --version
+```
+
+On macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`.
+
+The `install` command installs the adapter package from the catalog. The plan
+is a preview: it does not install the adapter, but it may refresh and cache the
+signed catalog. Review it before executing. Pin the version so a stale catalog
+cannot silently select an older build:
 
 ```bash
-dcc-mcp-gimp status --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
-dcc-mcp-gimp install --dry-run --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+dccmcp install --dcc-type gimp --version 0.6.1 --json    # review the plan and next_steps
+dccmcp install --dcc-type gimp --version 0.6.1 --python /path/to/python --execute
+```
+
+Check `adapter.version` (`0.6.1`), `adapter.min_core_version` (`0.22.2`) and
+`adapter.install.instructions_url` in the returned plan. The catalog publishes
+that runbook as an **immutable commit-pinned raw URL** (for example
+`.../dcc-mcp-gimp/<sha>/install.md`), not a `main` URL; use the URL returned in
+the plan as the authoritative host-setup runbook. `--version 0.6.1` succeeds
+only when the selected catalog contains that release. If the catalog still
+offers an older build, the command fails instead of installing it; use the
+wheel supplement below to install the pinned 0.6.1 wheel with your chosen
+interpreter.
+
+`marketplace install` installs a skill package only; it does **not** install
+the GIMP adapter. Use `dccmcp install --dcc-type gimp` for the adapter itself.
+
+Installing the adapter package does not stage the GIMP host plug-in. Invoke
+the installer with the **same Python interpreter** used above: the `-m
+dcc_mcp_gimp` form avoids a console script from another environment, and
+`--python` pins the interpreter preflight so a companion Python beside the GIMP
+executable cannot be selected instead. Set `DCC_MCP_GIMP_ALLOWED_ROOTS`, restart
+GIMP so its persistent bridge starts, and start the adapter. Complete any
+additional steps returned in `next_steps`. Open and save requests are rejected
+until at least one allowed file root is configured. See
+[Manual path](#manual-path) for staging details and host overrides:
+
+```bash
+/path/to/python -m dcc_mcp_gimp install --yes --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+```
+
+Once GIMP and the adapter are running, load the bundled skill and confirm
+discovery through the CLI:
+
+```bash
+dccmcp load-skill gimp-session --dcc-type gimp
+dccmcp search --dcc-type gimp
+dccmcp search --query "gimp image" --dcc-type gimp
+```
+
+If discovery still shows the previous tool set, restart the adapter or GIMP
+and re-run the discovery commands.
+
+## Host-side supplement
+
+The following path is for Python-only or host-side environments that do not
+use the shared CLI. It stages the GIMP plug-in and receipt but does not install
+the `dccmcp` control plane or register the adapter in the CLI catalog. Install
+the pinned wheel into the exact interpreter that will run the adapter, using
+that interpreter's `python -m pip` rather than a bare `pip` from another
+environment:
+
+```bash
+/path/to/python -m pip install "dcc-mcp-gimp==0.6.1"
+```
+
+Use the same interpreter for every lifecycle command below. The `-m
+dcc_mcp_gimp` form avoids a bare `dcc-mcp-gimp` console script resolving to a
+different environment; keep `--python` so interpreter preflight uses that same
+interpreter instead of a companion Python next to GIMP:
+
+```bash
+/path/to/python -m dcc_mcp_gimp status --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+/path/to/python -m dcc_mcp_gimp install --dry-run --json --python /path/to/python --dcc-path /path/to/gimp-3.0
 ```
 
 Apply the plan non-interactively:
 
 ```bash
-dcc-mcp-gimp install --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+/path/to/python -m dcc_mcp_gimp install --yes --json --python /path/to/python --dcc-path /path/to/gimp-3.0
 ```
 
 The JSON report uses schema version `1`. Exit codes are stable:
@@ -84,9 +179,10 @@ and committing the replacement and receipt. It never deletes the active
 plug-in before a staged replacement is available.
 
 If GIMP is outside normal locations, provide the executable or application
-bundle with `--dcc-path`. If its companion Python is not suitable for the
-adapter, provide the adapter interpreter with `--python`. Both selected paths
-are recorded in the plan and receipt.
+bundle with `--dcc-path`. Invoke the module through the adapter interpreter
+(`/path/to/python -m dcc_mcp_gimp`) rather than relying on a console script on
+`PATH`, which may point at a different environment. The selected host path and
+interpreter are recorded in the plan and receipt.
 
 Set allowed file roots before starting the bridge. Use `;` between roots on
 Windows and `:` on macOS or Linux:
@@ -98,11 +194,11 @@ export DCC_MCP_GIMP_ALLOWED_ROOTS=/absolute/project/root
 Restart GIMP so it discovers the plug-in. The registered no-argument
 `python-fu-dcc-mcp-gimp-bridge` persistent procedure starts automatically.
 Use the exact commands returned in `next_steps[]`; they start a new selected
-host instance, start the adapter with the selected Python, and then verify it.
-The adapter command has this form:
+host instance, start the adapter with the selected interpreter, and then verify
+it. The adapter command has this form:
 
 ```bash
-dcc-mcp-gimp
+/path/to/python -m dcc_mcp_gimp
 ```
 
 The pinned 3.0.8-1 AppImage CI job verifies the official download checksum,
@@ -127,7 +223,7 @@ With GIMP, its automatically started persistent bridge, and the adapter
 running:
 
 ```bash
-dcc-mcp-gimp verify --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+/path/to/python -m dcc_mcp_gimp verify --json --python /path/to/python --dcc-path /path/to/gimp-3.0
 ```
 
 Verification checks, in order:
@@ -170,9 +266,9 @@ Upgrade the Python package first, inspect the plan, and then replace the
 plug-in transactionally:
 
 ```bash
-python -m pip install --upgrade dcc-mcp-gimp
-dcc-mcp-gimp upgrade --dry-run --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
-dcc-mcp-gimp upgrade --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+/path/to/python -m pip install --upgrade dcc-mcp-gimp
+/path/to/python -m dcc_mcp_gimp upgrade --dry-run --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+/path/to/python -m dcc_mcp_gimp upgrade --yes --json --python /path/to/python --dcc-path /path/to/gimp-3.0
 ```
 
 If replacement or receipt commit fails, the previous plug-in and receipt are
@@ -184,8 +280,8 @@ GIMP and retry.
 Close GIMP, inspect the uninstall plan, and remove only receipt-owned files:
 
 ```bash
-dcc-mcp-gimp uninstall --dry-run --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
-dcc-mcp-gimp uninstall --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+/path/to/python -m dcc_mcp_gimp uninstall --dry-run --json --python /path/to/python --dcc-path /path/to/gimp-3.0
+/path/to/python -m dcc_mcp_gimp uninstall --yes --json --python /path/to/python --dcc-path /path/to/gimp-3.0
 ```
 
 Uninstall refuses to remove an unreceipted plug-in and preserves unrelated
@@ -223,8 +319,10 @@ inspection and removal contract and never falls back to delete-then-copy.
 
 The plug-in records import and bridge-startup failures as JSON lines at
 `~/.dcc-mcp/gimp-bootstrap-errors.jsonl`. Override the location with
-`DCC_MCP_GIMP_BOOTSTRAP_ERRORS`. Run `dcc-mcp-gimp-doctor` to see the latest
-captured error without exposing bridge credentials.
+`DCC_MCP_GIMP_BOOTSTRAP_ERRORS`. Run the diagnostic through the adapter
+interpreter with
+`/path/to/python -c "from dcc_mcp_gimp.install import doctor_main; doctor_main()"`
+to see the latest captured error without exposing bridge credentials.
 
 ### Installed but not usable
 

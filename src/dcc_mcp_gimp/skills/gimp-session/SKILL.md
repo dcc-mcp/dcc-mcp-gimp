@@ -21,8 +21,12 @@ metadata:
 # GIMP Image Authoring
 
 Use the agent-first lifecycle before loading this Skill. Run
-`dcc-mcp-gimp install --dry-run --json` to inspect the selected GIMP executable,
-target interpreter, profile, and receipt; apply it with `install --yes`, then
+`<adapter-python> -m dcc_mcp_gimp install --dry-run --json --python <adapter-python>`
+with the exact interpreter that will run the adapter: the module form avoids a
+console script pointing at another environment, and `--python` pins the
+interpreter preflight rather than letting a companion Python beside GIMP win.
+This inspects the selected GIMP executable, target interpreter, profile, and
+receipt; apply it with `install --yes`, then
 follow the machine-readable `next_steps[]` and require
 `verify.directly_usable: true`. Use `status`, `upgrade`, and `uninstall` for the
 same receipted profile. Configure `DCC_MCP_GIMP_ALLOWED_ROOTS`, and treat
