@@ -90,6 +90,9 @@ def test_catalog_plan_is_verified_before_execute():
     # The plan preview is read-only; the wheel stays a verifiable fallback.
     assert "changes no local state" in readme
     assert "changes no local state" in guide
+    # The CLI path must stage the host plug-in, not just install the package.
+    cli_path = guide.split("## Standard CLI path")[1].split("## Host-side supplement")[0]
+    assert "dcc-mcp-gimp install --yes --json" in cli_path
 
 
 def test_pinned_appimage_job_states_its_actual_boundary():

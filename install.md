@@ -94,11 +94,17 @@ dccmcp install --dcc-type gimp --python /path/to/python --execute
 `marketplace install` installs a skill package only; it does **not** install
 the GIMP adapter. Use `dccmcp install --dcc-type gimp` for the adapter itself.
 
-Installing the adapter package does not configure the GIMP host plug-in. Follow
-the host-side setup in [Manual path](#manual-path): complete the install
-runbook returned in `next_steps`, set `DCC_MCP_GIMP_ALLOWED_ROOTS`, restart
-GIMP so its persistent bridge starts, and start the adapter. Open and save
-requests are rejected until at least one allowed file root is configured.
+Installing the adapter package does not stage the GIMP host plug-in. With the
+same interpreter selected above, run the adapter's host installer to stage the
+plug-in, then set `DCC_MCP_GIMP_ALLOWED_ROOTS`, restart GIMP so its persistent
+bridge starts, and start the adapter. Complete any additional steps returned
+in `next_steps`. Open and save requests are rejected until at least one allowed
+file root is configured. See [Manual path](#manual-path) for staging details
+and host overrides:
+
+```bash
+dcc-mcp-gimp install --yes --json --dcc-path /path/to/gimp-3.0 --python /path/to/python
+```
 
 Once GIMP and the adapter are running, load the bundled skill and confirm
 discovery through the CLI:
