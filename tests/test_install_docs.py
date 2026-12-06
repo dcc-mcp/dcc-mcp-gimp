@@ -39,7 +39,9 @@ def test_standard_cli_path_uses_the_adapter_install_command():
         assert "dccmcp install --dcc-type gimp" in document
         assert "marketplace install dcc-mcp-gimp" not in document
         assert "dccmcp load-skill gimp-session --dcc-type gimp" in document
-        assert "dccmcp list --dcc-type gimp" in document
+        # `list` has no --dcc-type option; `search` is the discovery surface.
+        assert "dccmcp search --dcc-type gimp" in document
+        assert "dccmcp list --dcc-type gimp" not in document
         assert "dccmcp --version" in document
         assert "https://github.com/dcc-mcp/dcc-mcp-cli" in document
         assert "dcc-mcp-cli` as a compatibility alias" in document
@@ -51,6 +53,20 @@ def test_standard_cli_path_uses_the_adapter_install_command():
     assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
     # README makes the CLI the primary path and the wheel a supplement.
     assert readme.index("## Install and enable") < readme.index("pip install dcc-mcp-gimp")
+
+
+def test_windows_install_uses_the_official_powershell_installer():
+    repository = Path(__file__).resolve().parents[1]
+    readme = (repository / "README.md").read_text(encoding="utf-8")
+    guide = (repository / "install.md").read_text(encoding="utf-8")
+
+    for document in (readme, guide):
+        # WinGet has no published DccMcp.DccMcpCli package; the official
+        # standalone PowerShell installer is the supported Windows path.
+        assert "winget install --id DccMcp.DccMcpCli --exact" not in document
+        assert "scripts/install-cli.ps1" in document
+        assert "Invoke-WebRequest" in document
+        assert "& .\\install-cli.ps1" in document
 
 
 def test_pinned_appimage_job_states_its_actual_boundary():

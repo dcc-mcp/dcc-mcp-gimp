@@ -60,8 +60,15 @@ dccmcp --version
 
 Persist that directory in your shell profile (for example `~/.bashrc` or
 `~/.zshrc`) so `dccmcp` is available in later sessions. On Windows, use the
-PowerShell installer or `winget install --id DccMcp.DccMcpCli --exact`;
-on macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`. See the CLI
+official PowerShell installer:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
+& .\install-cli.ps1
+```
+
+On macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`. See the CLI
 repository for release assets and platform details.
 
 Install the adapter from the catalog and follow the returned `next_steps`. The
@@ -95,7 +102,7 @@ discovery exposes the typed GIMP tools:
 
 ```bash
 dccmcp load-skill gimp-session --dcc-type gimp
-dccmcp list --dcc-type gimp
+dccmcp search --dcc-type gimp
 dccmcp search --query "gimp image" --dcc-type gimp
 ```
 
