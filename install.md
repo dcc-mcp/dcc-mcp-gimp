@@ -65,14 +65,29 @@ Get-Content -Raw .\install-cli.ps1
 & .\install-cli.ps1
 ```
 
+The PowerShell installer updates only the user PATH and does not change the
+current process. **Open a new terminal** before running any `dccmcp` command,
+or add the install directory to the current session first:
+
+```powershell
+$env:Path = "$env:LOCALAPPDATA\dcc-mcp\bin;$env:Path"
+dccmcp --version
+```
+
 On macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`.
 
-The `install` command installs the adapter package from the catalog. Review
-the returned plan and `next_steps` first, then execute it with the Python that
-will run the adapter:
+The `install` command installs the adapter package from the catalog. The plan
+is a preview and changes no local state; review it before executing. Confirm
+it resolves the adapter version and install runbook this guide documents
+(GIMP `0.6.1`, Core floor `0.22.2`, `main/install.md`) by checking
+`adapter.version`, `adapter.min_core_version`, and
+`adapter.install.instructions_url`. The official catalog is published
+separately from this repository and may briefly lag a release; if it still
+offers an older build, use the wheel supplement below instead of installing an
+incompatible package:
 
 ```bash
-dccmcp install --dcc-type gimp --json
+dccmcp install --dcc-type gimp --json           # review the plan, adapter version and next_steps
 dccmcp install --dcc-type gimp --python /path/to/python --execute
 ```
 

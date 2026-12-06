@@ -67,6 +67,29 @@ def test_windows_install_uses_the_official_powershell_installer():
         assert "scripts/install-cli.ps1" in document
         assert "Invoke-WebRequest" in document
         assert "& .\\install-cli.ps1" in document
+        # The installer only updates the user PATH, not the current process.
+        assert "Open a new terminal" in document
+        assert "$env:LOCALAPPDATA\\dcc-mcp\\bin" in document
+
+
+def test_catalog_plan_is_verified_before_execute():
+    repository = Path(__file__).resolve().parents[1]
+    readme = (repository / "README.md").read_text(encoding="utf-8")
+    guide = (repository / "install.md").read_text(encoding="utf-8")
+
+    for document in (readme, guide):
+        # The catalog is published separately and may lag a release. The docs
+        # must tell users to check the resolved plan before --execute.
+        assert "adapter.version" in document
+        assert "adapter.min_core_version" in document
+        assert "adapter.install.instructions_url" in document
+        assert "0.6.1" in document
+        assert "0.22.2" in document
+        assert "main/install.md" in document
+        assert "--execute" in document
+    # The plan preview is read-only; the wheel stays a verifiable fallback.
+    assert "changes no local state" in readme
+    assert "changes no local state" in guide
 
 
 def test_pinned_appimage_job_states_its_actual_boundary():

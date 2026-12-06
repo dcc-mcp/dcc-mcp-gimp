@@ -68,12 +68,19 @@ Get-Content -Raw .\install-cli.ps1
 & .\install-cli.ps1
 ```
 
-On macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`. See the CLI
-repository for release assets and platform details.
+The PowerShell installer updates only the user PATH. **Open a new terminal**
+before running `dccmcp`, or add `$env:LOCALAPPDATA\dcc-mcp\bin` to the current
+session's PATH first. On macOS you can use
+`brew tap dcc-mcp/tap && brew install dccmcp`. See the CLI repository for
+release assets and platform details.
 
 Install the adapter from the catalog and follow the returned `next_steps`. The
-`dccmcp install` command installs the adapter package; it does not install or
-configure the GIMP host plug-in for you:
+plan is a preview that changes no local state. Confirm `adapter.version`,
+`adapter.min_core_version`, and `adapter.install.instructions_url` resolve to
+this adapter (GIMP `0.6.1`, Core floor `0.22.2`, `main/install.md`) before
+`--execute`; the separately published catalog may briefly lag a release, in
+which case use the wheel supplement below. `dccmcp install` installs the
+adapter package; it does not install or configure the GIMP host plug-in:
 
 ```bash
 dccmcp install --dcc-type gimp --json          # review the plan and next_steps
