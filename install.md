@@ -37,9 +37,65 @@ When `--python` is omitted, the installer checks for a Python executable next
 to GIMP and then falls back to the interpreter running the CLI. Set
 `DCC_MCP_INSTALL_PYTHON` or pass `--python` to choose explicitly.
 
-## Agent quick path
+## Standard CLI path
 
-Install the package into the interpreter that will run the adapter:
+The DCC-MCP CLI is the standard catalog, skill-loading, discovery, and
+tool-call surface. Install the official `dccmcp` executable from the
+[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
+installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
+arguments with whichever name is available. Review the installer before
+running it, then confirm the executable:
+
+```sh
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+sh ./install-cli.sh
+# The standalone installer puts dccmcp in ~/.local/bin by default.
+export PATH="$HOME/.local/bin:$PATH"  # or the directory set by DCC_MCP_INSTALL_DIR
+dccmcp --version
+```
+
+Persist that directory in your shell profile (for example `~/.bashrc` or
+`~/.zshrc`) so `dccmcp` is available in later sessions. On Windows, use the
+PowerShell installer or `winget install --id DccMcp.DccMcpCli --exact`;
+on macOS you can use `brew tap dcc-mcp/tap && brew install dccmcp`.
+
+The `install` command installs the adapter package from the catalog. Review
+the returned plan and `next_steps` first, then execute it with the Python that
+will run the adapter:
+
+```bash
+dccmcp install --dcc-type gimp --json
+dccmcp install --dcc-type gimp --python /path/to/python --execute
+```
+
+`marketplace install` installs a skill package only; it does **not** install
+the GIMP adapter. Use `dccmcp install --dcc-type gimp` for the adapter itself.
+
+Installing the adapter package does not configure the GIMP host plug-in. Follow
+the host-side setup in [Manual path](#manual-path): complete the install
+runbook returned in `next_steps`, set `DCC_MCP_GIMP_ALLOWED_ROOTS`, restart
+GIMP so its persistent bridge starts, and start the adapter. Open and save
+requests are rejected until at least one allowed file root is configured.
+
+Once GIMP and the adapter are running, load the bundled skill and confirm
+discovery through the CLI:
+
+```bash
+dccmcp load-skill gimp-session --dcc-type gimp
+dccmcp list --dcc-type gimp
+dccmcp search --query "gimp image" --dcc-type gimp
+```
+
+If discovery still shows the previous tool set, restart the adapter or GIMP
+and re-run the discovery commands.
+
+## Host-side supplement
+
+The following path is for Python-only or host-side environments that do not
+use the shared CLI. It stages the GIMP plug-in and receipt but does not install
+the `dccmcp` control plane or register the adapter in the CLI catalog. Install
+the package into the interpreter that will run the adapter:
 
 ```bash
 python -m pip install dcc-mcp-gimp

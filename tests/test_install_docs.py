@@ -8,7 +8,8 @@ def test_install_sop_documents_the_public_agent_contract():
     for heading in (
         "## Requirements",
         "## Supported versions",
-        "## Agent quick path",
+        "## Standard CLI path",
+        "## Host-side supplement",
         "## Manual path",
         "## Verify",
         "## Upgrade",
@@ -25,6 +26,31 @@ def test_install_sop_documents_the_public_agent_contract():
     assert "https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-gimp/main/install.md" in guide
     assert "no-argument" in guide and "starts automatically" in guide
     assert "invoke `python-fu-dcc-mcp-gimp-bridge`" not in guide
+
+
+def test_standard_cli_path_uses_the_adapter_install_command():
+    repository = Path(__file__).resolve().parents[1]
+    readme = (repository / "README.md").read_text(encoding="utf-8")
+    guide = (repository / "install.md").read_text(encoding="utf-8")
+
+    for document in (readme, guide):
+        # The catalog-backed install command installs the adapter; a marketplace
+        # install only installs a skill package and must not be the adapter step.
+        assert "dccmcp install --dcc-type gimp" in document
+        assert "marketplace install dcc-mcp-gimp" not in document
+        assert "dccmcp load-skill gimp-session --dcc-type gimp" in document
+        assert "dccmcp list --dcc-type gimp" in document
+        assert "dccmcp --version" in document
+        assert "https://github.com/dcc-mcp/dcc-mcp-cli" in document
+        assert "dcc-mcp-cli` as a compatibility alias" in document
+    # Allowed roots are required before open/save and appear in both paths.
+    assert "DCC_MCP_GIMP_ALLOWED_ROOTS" in readme
+    assert "DCC_MCP_GIMP_ALLOWED_ROOTS" in guide
+    # The Unix installer places dccmcp outside the default PATH.
+    assert 'export PATH="$HOME/.local/bin:$PATH"' in guide
+    assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
+    # README makes the CLI the primary path and the wheel a supplement.
+    assert readme.index("## Install and enable") < readme.index("pip install dcc-mcp-gimp")
 
 
 def test_pinned_appimage_job_states_its_actual_boundary():
