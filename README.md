@@ -1,10 +1,9 @@
-# dcc-mcp-gimp
+# DCC Buddy for GIMP
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dcc-mcp-gimp-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/dcc-mcp-gimp.svg">
-    <img src="docs/assets/dcc-mcp-gimp.svg" alt="DCC-MCP · GIMP" width="600">
+    <img src="docs/assets/dcc-mcp-gimp.svg" alt="DCC Buddy for GIMP" width="600">
   </picture>
 </p>
 
@@ -23,14 +22,14 @@ Script-Fu, action, or PDB-procedure execution.
 
 <!-- dcc-mcp-coverage-pointer:start -->
 <!-- Generated from dcc-mcp-catalog.yml by scripts/generate_adapter_pointer.py in dcc-mcp/dcc-mcp-core. Do not edit by hand. -->
-## Part of the DCC-MCP host matrix
+## Part of the DCC Buddy host matrix
 
 **dcc-mcp-gimp** — GIMP 3 adapter with typed image, layer, save, and production export
 workflows.
 
-It is one of **49 host adapters** in the DCC-MCP catalog. Every adapter speaks the same
-MCP protocol and builds on the same core runtime contract; each one exposes the tools
-its own host needs on top of that.
+It is one of **49 host adapters** in the DCC Buddy catalog. Every adapter speaks the
+same MCP protocol and builds on the same core runtime contract; each one exposes the
+tools its own host needs on top of that.
 
 - [All host adapters and install metadata](https://dcc-mcp.github.io/ecosystem)
 - [Host matrix on the core README](https://github.com/dcc-mcp/dcc-mcp-core#readme)
@@ -43,9 +42,9 @@ Re-run the generator after changing the catalog.
 
 ## Install and enable
 
-The DCC-MCP CLI is the standard installation and activation path. Install the
+The DCC Buddy CLI is the standard installation and activation path. Install the
 official `dccmcp` executable from the
-[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
+[DCC Buddy CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
 installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
 arguments with whichever name is available.
 

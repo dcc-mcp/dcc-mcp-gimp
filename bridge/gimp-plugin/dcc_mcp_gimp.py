@@ -2292,7 +2292,7 @@ class DccMcpGimp(Gimp.PlugIn):
             self, name, Gimp.PDBProcType.PERSISTENT, self._run, self
         )
         procedure.set_documentation(
-            "Start the DCC-MCP GIMP bridge",
+            "Start the DCC Buddy for GIMP bridge",
             "Starts an authenticated loopback bridge for dcc-mcp-gimp.",
             "dcc-mcp-gimp",
         )

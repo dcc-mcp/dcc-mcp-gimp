@@ -1,4 +1,9 @@
-# Install DCC-MCP GIMP
+# Install DCC Buddy for GIMP
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dcc-buddy-gimp-icon-dark.svg">
+  <img align="right" src="docs/assets/dcc-buddy-gimp-icon.svg" width="32" height="32" alt="">
+</picture>
 
 This is the canonical Install SOP v1 guide for `dcc-mcp-gimp`. The raw URL for
 agent catalogs is:
@@ -39,9 +44,9 @@ to GIMP and then falls back to the interpreter running the CLI. Set
 
 ## Standard CLI path
 
-The DCC-MCP CLI is the standard catalog, skill-loading, discovery, and
+The DCC Buddy CLI is the standard catalog, skill-loading, discovery, and
 tool-call surface. Install the official `dccmcp` executable from the
-[DCC-MCP CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
+[DCC Buddy CLI distribution](https://github.com/dcc-mcp/dcc-mcp-cli). Older
 installations may provide `dcc-mcp-cli` as a compatibility alias; use the same
 arguments with whichever name is available. Review the installer before
 running it, then confirm the executable:
