@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "dcc-mcp-gimp"
 version = "0.6.1"
-description = "GIMP 3 adapter for the DCC Model Context Protocol"
+description = "DCC Buddy for GIMP — Edit GIMP 3 documents and layers through MCP"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
