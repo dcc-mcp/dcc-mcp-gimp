@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.6.1...v0.7.0) (2026-12-12)
+
+
+### Features
+
+* refresh DCC Buddy branding for GIMP ([78a7a17](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/78a7a1757e3590c94cb779fa4025a17b89127926))
+* refresh DCC Buddy branding for GIMP ([a8ea615](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/a8ea61539fa67fe72e11cdb50d4af1c088e8f5c3))
+
+
+### Documentation
+
+* standardize install and enablement flow ([#28](https://github.com/dcc-mcp/dcc-mcp-gimp/issues/28)) ([e1cf71a](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/e1cf71a8a70268fbf5aca149ca5ba550b696d7f1))
+
 ## [0.6.1](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.6.0...v0.6.1) (2026-12-06)
 
 
