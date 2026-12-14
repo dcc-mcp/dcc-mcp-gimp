@@ -776,6 +776,11 @@ MAX_LAYER_NODES = 20_000
 MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_COMMAND_TIMEOUT_SECS = 1_800.0
 MAX_PARASITE_BYTES = 16 * 1024 * 1024
+# Bounds for the read-only pixel-digest surface used to verify that an
+# adjustment actually changed pixels without returning raw data. Digests are
+# computed in bounded strips, so memory stays flat regardless of image size.
+MAX_DIGEST_PIXELS = 100_000_000
+MAX_DIGEST_ROWS_PER_STRIP = 64
 OPEN_SUFFIXES = frozenset(
     {".xcf", ".ora", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".psd", ".exr"}
 )
@@ -1798,6 +1803,102 @@ def _paint_shape(image: Any, params: Mapping[str, Any]) -> dict[str, Any]:
     return {"layer_id": int(layer.get_id()), "shape": shape, "painted": True}
 
 
+def _drawable_pixel_digest(drawable: Any) -> str:
+    """SHA-256 of bounded 8-bit RGBA pixels; never returns raw pixel data."""
+    width, height = int(drawable.get_width()), int(drawable.get_height())
+    if width <= 0 or height <= 0 or width * height > MAX_DIGEST_PIXELS:
+        raise HostCommandError("Drawable exceeds the pixel-digest size limit")
+    buffer = drawable.get_buffer()
+    if buffer is None:
+        raise HostCommandError("GIMP did not expose drawable pixels for verification")
+    digest = hashlib.sha256()
+    rows_per_strip = max(1, min(MAX_DIGEST_ROWS_PER_STRIP, MAX_DIGEST_PIXELS // max(1, width)))
+    for top in range(0, height, rows_per_strip):
+        rows = min(rows_per_strip, height - top)
+        data = bytes(
+            buffer.get(
+                Gegl.Rectangle.new(0, top, width, rows),
+                1.0,
+                "R'G'B'A u8",
+                Gegl.AbyssPolicy.NONE,
+            )
+        )
+        if len(data) != width * rows * 4:
+            raise HostCommandError("GIMP pixel readback has an unexpected byte length")
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def _pixel_change_report(drawable: Any, before: str) -> dict[str, Any]:
+    """Report observable pixel state without exposing pixel values.
+
+    The digests let callers confirm a change and verify it was reverted via the
+    host undo stack. A no-op transform legitimately produces equal digests, so
+    this is reported rather than treated as an error.
+    """
+    after = _drawable_pixel_digest(drawable)
+    return {
+        "pixels_changed": after != before,
+        "sha256_before": before,
+        "sha256_after": after,
+    }
+
+
+def _adjustment_drawable(image: Any, params: Mapping[str, Any]) -> Any:
+    """Resolve one unlocked, non-group drawable for a pixel operation."""
+    drawable = _resolve_layer(image, params.get("layer_id"))
+    if drawable.is_group_layer() or drawable.get_lock_content():
+        raise HostCommandError("Operation requires an unlocked non-group drawable")
+    return drawable
+
+
+def _selection_report(image: Any, operation: str, changed: bool) -> dict[str, Any]:
+    """Summarize the current selection bounds without returning mask bytes."""
+    found, x1, y1, x2, y2 = Gimp.Selection.bounds(image)
+    return {
+        "operation": operation,
+        "selection_non_empty": bool(found),
+        "bounds": {
+            "x": int(x1), "y": int(y1),
+            "width": max(0, int(x2) - int(x1)),
+            "height": max(0, int(y2) - int(y1)),
+        },
+        "changed": bool(changed),
+    }
+
+
+def _validate_transfer(points: Any) -> list[float]:
+    """Validate a curve's monotonic [0,1] control points."""
+    if not isinstance(points, list) or not 2 <= len(points) <= 256:
+        raise HostCommandError("curve points must be a list of 2 to 256 [x, y] pairs")
+    coordinates: list[float] = []
+    previous = -1.0
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2:
+            raise HostCommandError("each curve point must be [x, y]")
+        x = _bounded_float(point[0], "curve x", 0.0, 1.0)
+        y = _bounded_float(point[1], "curve y", 0.0, 1.0)
+        if x <= previous:
+            raise HostCommandError("curve x values must be strictly increasing")
+        previous = x
+        coordinates.extend((x, y))
+    return coordinates
+
+
+def _apply_adjustment(image: Any, drawable: Any, apply, description: str) -> None:
+    """Run one native drawable adjustment and refresh the image.
+
+    GIMP's drawable adjustment procedures (levels, color_balance, curves,
+    invert, ...) mutate pixels in place and register a native undo step, so the
+    caller can verify the pixel change via digest and revert it through undo.
+    """
+    if not apply():
+        raise HostCommandError("GIMP rejected the %s adjustment" % description)
+    drawable.flush()
+    if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
+        raise HostCommandError("GIMP failed to refresh the adjusted image")
+
+
 def _new_layer(image: Any, name: str, color_value: Any) -> Any:
     layer = Gimp.Layer.new(
         image,
@@ -1838,7 +1939,7 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             "plugin_module_path": str(Path(__file__).resolve()),
             "main_thread_id": threading.get_ident(),
             "allowed_roots": [str(root) for root in _allowed_roots()],
-            "command_count": 25,
+            "command_count": 34,
             "arbitrary_script_input": False,
         }
     if method == "gimp.list_fonts":
@@ -1942,6 +2043,231 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             }
         finally:
             isolated.delete()
+    if method == "gimp.auto_levels":
+        drawable = _adjustment_drawable(image, params)
+        black_point = _bounded_float(params.get("black_point", 0.0), "black_point", 0.0, 0.5)
+        white_point = _bounded_float(params.get("white_point", 1.0), "white_point", 0.5, 1.0)
+        if white_point <= black_point:
+            raise HostCommandError("white_point must be greater than black_point")
+        before = _drawable_pixel_digest(drawable)
+        _apply_adjustment(
+            image,
+            drawable,
+            lambda: drawable.levels(
+                Gimp.HistogramChannel.VALUE,
+                black_point, white_point, False, 1.0, 0.0, 1.0, False
+            ),
+            "auto_levels",
+        )
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "auto_levels",
+            **_pixel_change_report(drawable, before),
+        }
+    if method == "gimp.adjust_levels":
+        drawable = _adjustment_drawable(image, params)
+        low_input = _bounded_float(params.get("low_input", 0.0), "low_input", 0.0, 1.0)
+        high_input = _bounded_float(params.get("high_input", 1.0), "high_input", 0.0, 1.0)
+        gamma = _bounded_float(params.get("gamma", 1.0), "gamma", 0.1, 10.0)
+        low_output = _bounded_float(params.get("low_output", 0.0), "low_output", 0.0, 1.0)
+        high_output = _bounded_float(params.get("high_output", 1.0), "high_output", 0.0, 1.0)
+        if high_input <= low_input:
+            raise HostCommandError("high_input must be greater than low_input")
+        if high_output <= low_output:
+            raise HostCommandError("high_output must be greater than low_output")
+        before = _drawable_pixel_digest(drawable)
+        _apply_adjustment(
+            image,
+            drawable,
+            lambda: drawable.levels(
+                Gimp.HistogramChannel.VALUE,
+                low_input, high_input, False, gamma, low_output, high_output, False
+            ),
+            "levels",
+        )
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "adjust_levels",
+            **_pixel_change_report(drawable, before),
+        }
+    if method == "gimp.adjust_color_balance":
+        drawable = _adjustment_drawable(image, params)
+        preserve_lum = _typed_bool(
+            params.get("preserve_luminosity", True), "preserve_luminosity"
+        )
+
+        def transfer(name: str) -> list[float]:
+            value = params.get(name, [0.0, 0.0, 0.0])
+            if not isinstance(value, list) or len(value) != 3:
+                raise HostCommandError("%s must be [shadows, midtones, highlights]" % name)
+            return [
+                _bounded_float(component, name, -100.0, 100.0) / 100.0
+                for component in value
+            ]
+
+        cyan_red = transfer("cyan_red")
+        magenta_green = transfer("magenta_green")
+        yellow_blue = transfer("yellow_blue")
+        before = _drawable_pixel_digest(drawable)
+        modes = (
+            (Gimp.TransferMode.SHADOWS, 0),
+            (Gimp.TransferMode.MIDTONES, 1),
+            (Gimp.TransferMode.HIGHLIGHTS, 2),
+        )
+        if not image.undo_group_start():
+            raise HostCommandError("GIMP failed to start the color balance undo group")
+        try:
+            for mode, index in modes:
+                if not drawable.color_balance(
+                    mode, preserve_lum, cyan_red[index], magenta_green[index], yellow_blue[index]
+                ):
+                    raise HostCommandError("GIMP rejected the color balance adjustment")
+        finally:
+            image.undo_group_end()
+        drawable.flush()
+        if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
+            raise HostCommandError("GIMP failed to refresh the adjusted image")
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "adjust_color_balance",
+            **_pixel_change_report(drawable, before),
+        }
+    if method == "gimp.sharpen":
+        drawable = _adjustment_drawable(image, params)
+        radius = _bounded_float(params.get("radius", 3.0), "radius", 0.1, 256.0)
+        amount = _bounded_float(params.get("amount", 0.5), "amount", 0.0, 10.0)
+        before = _drawable_pixel_digest(drawable)
+        filter_object = Gimp.DrawableFilter.new(drawable, "gegl:unsharp-mask", "Unsharp Mask")
+        if filter_object is None:
+            raise HostCommandError("GIMP failed to create the sharpen filter")
+        config = filter_object.get_config()
+        if config is None or not all((
+            config.set_property("std-dev", radius),
+            config.set_property("scale", amount),
+        )):
+            raise HostCommandError("GIMP rejected the sharpen parameters")
+        filter_object.update()
+        drawable.merge_filter(filter_object, Gimp.MergeFilterMode.EXPAND_AS_NECESSARY)
+        drawable.flush()
+        if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
+            raise HostCommandError("GIMP failed to refresh the adjusted image")
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "sharpen",
+            "radius": radius,
+            "amount": amount,
+            **_pixel_change_report(drawable, before),
+        }
+    if method == "gimp.adjust_curves":
+        drawable = _adjustment_drawable(image, params)
+        channel = _safe_text(params.get("channel", "value"), "channel", 16).lower()
+        if channel not in {"value", "red", "green", "blue"}:
+            raise HostCommandError("channel must be value, red, green, or blue")
+        points = _validate_transfer(params.get("points"))
+        channels = {
+            "value": Gimp.HistogramChannel.VALUE,
+            "red": Gimp.HistogramChannel.RED,
+            "green": Gimp.HistogramChannel.GREEN,
+            "blue": Gimp.HistogramChannel.BLUE,
+        }
+        before = _drawable_pixel_digest(drawable)
+        _apply_adjustment(
+            image,
+            drawable,
+            lambda: drawable.curves_spline(channels[channel], len(points), points),
+            "curves",
+        )
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "adjust_curves",
+            "channel": channel,
+            "point_count": len(points) // 2,
+            **_pixel_change_report(drawable, before),
+        }
+    if method == "gimp.invert_colors":
+        drawable = _adjustment_drawable(image, params)
+        before = _drawable_pixel_digest(drawable)
+        _apply_adjustment(image, drawable, lambda: drawable.invert(False), "invert")
+        Gimp.displays_flush()
+        return {
+            "image_id": int(image.get_id()),
+            "layer_id": int(drawable.get_id()),
+            "operation": "invert_colors",
+            **_pixel_change_report(drawable, before),
+        }
+    if method in {
+        "gimp.select_by_color",
+        "gimp.invert_selection",
+        "gimp.modify_selection",
+    }:
+        channel_ops = {
+            "replace": Gimp.ChannelOps.REPLACE,
+            "add": Gimp.ChannelOps.ADD,
+            "subtract": Gimp.ChannelOps.SUBTRACT,
+            "intersect": Gimp.ChannelOps.INTERSECT,
+        }
+        if method == "gimp.select_by_color":
+            operation_name = _safe_text(params.get("operation", "replace"), "operation", 16)
+            if operation_name not in channel_ops:
+                raise HostCommandError("operation must be replace, add, subtract, or intersect")
+            sample_threshold = _bounded_int(params.get("threshold", 15), "threshold", 0, 255)
+            sample_merged = _typed_bool(params.get("sample_merged", False), "sample_merged")
+            color = _color(params.get("color"))
+            source = _adjustment_drawable(image, params) if "layer_id" in params else None
+            if source is None:
+                layers = list(image.get_layers())
+                if not layers:
+                    raise HostCommandError("The image has no drawable to sample for selection")
+                source = layers[0]
+            if not all((
+                Gimp.context_push(),
+                Gimp.context_set_sample_threshold_int(sample_threshold),
+                Gimp.context_set_sample_merged(sample_merged),
+                Gimp.context_set_antialias(True),
+                Gimp.context_set_feather(False),
+            )):
+                raise HostCommandError("GIMP failed to configure color selection")
+            try:
+                if not image.select_color(channel_ops[operation_name], source, color):
+                    raise HostCommandError("GIMP failed to select by color")
+            finally:
+                if not Gimp.context_pop():
+                    raise HostCommandError("GIMP failed to restore the selection context")
+            Gimp.displays_flush()
+            return _selection_report(image, "select_by_color", True)
+        if method == "gimp.invert_selection":
+            if not Gimp.Selection.invert(image):
+                raise HostCommandError("GIMP failed to invert the selection")
+            Gimp.displays_flush()
+            return _selection_report(image, "invert_selection", True)
+        mode = _safe_text(params.get("mode"), "mode", 16)
+        if mode not in {"grow", "shrink", "feather", "border"}:
+            raise HostCommandError("mode must be grow, shrink, feather, or border")
+        radius = _bounded_float(params.get("radius", 0), "radius", 0, 10_000)
+        if mode in {"grow", "shrink", "border"}:
+            steps = _bounded_int(round(radius), "radius", 0, 10_000)
+            handler = {
+                "grow": Gimp.Selection.grow,
+                "shrink": Gimp.Selection.shrink,
+                "border": Gimp.Selection.border,
+            }[mode]
+            if not handler(image, steps):
+                raise HostCommandError("GIMP failed to modify the selection")
+        else:
+            if not Gimp.Selection.feather(image, radius):
+                raise HostCommandError("GIMP failed to modify the selection")
+        Gimp.displays_flush()
+        return _selection_report(image, "modify_selection:" + mode, True)
     if method == "gimp.create_group":
         name = _safe_text(params.get("name"), "name", 256)
         parent = _parent_layer(image, params.get("parent_id"))

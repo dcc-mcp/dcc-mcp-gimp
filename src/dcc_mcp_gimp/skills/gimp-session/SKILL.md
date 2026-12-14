@@ -30,6 +30,19 @@ exit 50 as a fail-closed restart/lock boundary rather than proof of readiness.
 Use the exact `next_steps[]` command, including any explicit `--instance-id` or
 `--host-pid` selectors. A legacy receipt without `entry_point_executable` is
 not migrated: status reports `repair`, upgrade and uninstall refuse mutation.
+
+Tone/color adjustments and selections extend the typed catalog with
+`auto_levels`, `adjust_levels`, `adjust_color_balance`, `adjust_curves`,
+`sharpen`, and `invert_colors` (one unlocked native layer each), plus
+`select_by_color` (with threshold and replace/add/subtract/intersect),
+`invert_selection`, and `modify_selection` (grow/shrink/feather/border).
+Every adjustment validates bounded parameters, runs on GIMP's main thread, and
+reports `pixels_changed` with before/after pixel SHA-256 digests; no raw pixel
+data leaves the host. Selection tools return a bounded `bounds` summary, never
+mask bytes. Adjustments mutate pixels in place and are undoable through GIMP's
+normal undo stack — inspect the reported digests (or re-export) to verify a
+change, then undo to revert. `select_by_color` and `paint_shape` restore the
+selection and context after the operation.
 All host API calls are typed and marshalled onto GIMP's GLib main thread. The
 bridge
 accepts only authenticated loopback JSON-lines requests and never executes
