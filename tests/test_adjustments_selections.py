@@ -68,6 +68,8 @@ def setup_host(runtime, monkeypatch, *, changed=True, config_applies=True):
         def update(self):
             return True
 
+    # GIMP 3 has no drawable.flush() or image.update(). Mock only the real
+    # drawable.update() refresh so a regression to the removed APIs fails loudly.
     layer = types.SimpleNamespace(
         is_group_layer=lambda: False,
         get_lock_content=lambda: False,
@@ -75,7 +77,7 @@ def setup_host(runtime, monkeypatch, *, changed=True, config_applies=True):
         get_width=lambda: 2,
         get_height=lambda: 2,
         get_buffer=lambda: buffer,
-        flush=lambda: None,
+        update=lambda *args: calls["methods"].append(("drawable.update", args)) or True,
         levels=lambda *args: record("levels", *args),
         levels_stretch=lambda: record("levels_stretch"),
         color_balance=lambda *args: record("color_balance", *args),
@@ -85,9 +87,6 @@ def setup_host(runtime, monkeypatch, *, changed=True, config_applies=True):
     )
     image = types.SimpleNamespace(
         get_id=lambda: 1,
-        get_width=lambda: 2,
-        get_height=lambda: 2,
-        update=lambda *_args: True,
         get_layers=lambda: [layer],
         undo_group_start=lambda: calls["methods"].append(("undo_group_start", ())) or True,
         undo_group_end=lambda: calls["methods"].append(("undo_group_end", ())) or True,
@@ -118,7 +117,8 @@ def setup_host(runtime, monkeypatch, *, changed=True, config_applies=True):
     gimp.HistogramChannel = types.SimpleNamespace(VALUE=0, RED=1, GREEN=2, BLUE=3)
     gimp.TransferMode = types.SimpleNamespace(SHADOWS=0, MIDTONES=1, HIGHLIGHTS=2)
     gimp.DrawableFilter = DrawableFilter
-    gimp.MergeFilterMode = types.SimpleNamespace(EXPAND_AS_NECESSARY=0)
+    # GIMP 3 has no MergeFilterMode enum; do not provide one, so any regression
+    # to drawable.merge_filter(filter, mode) raises AttributeError.
 
     gegl = glob["Gegl"]
     gegl.Rectangle = types.SimpleNamespace(new=lambda *args: args)
@@ -133,7 +133,7 @@ def _methods(calls, name):
 @pytest.mark.parametrize(
     "method,params,expected",
     [
-        ("gimp.auto_levels", {"black_point": 0.1, "white_point": 0.9}, "levels"),
+        ("gimp.auto_levels", {}, "levels_stretch"),
         (
             "gimp.adjust_levels",
             {"low_input": 0.1, "gamma": 1.5, "high_input": 0.9},
@@ -202,11 +202,14 @@ def test_adjust_curves_uses_spline_points(runtime, monkeypatch):
         },
     )
     spline = _methods(calls, "curves_spline")
-    assert spline and spline[0][0] == 1  # Gimp.HistogramChannel.RED
-    assert spline[0][1] == 6  # flattened [x, y, ...]
-    assert spline[0][2] == [0.0, 0.0, 0.5, 0.6, 1.0, 1.0]
+    # PyGObject infers the array length: the native call takes (channel, points)
+    # only, with no explicit coordinate count.
+    assert spline and len(spline[0]) == 2
+    assert spline[0][0] == 1  # Gimp.HistogramChannel.RED
+    assert spline[0][1] == [0.0, 0.0, 0.5, 0.6, 1.0, 1.0]
     assert result["channel"] == "red"
     assert result["point_count"] == 3
+    assert not _methods(calls, "levels")  # no identity levels fallback
 
 
 def test_color_balance_runs_three_ranges_in_one_undo_group(runtime, monkeypatch):
@@ -218,6 +221,54 @@ def test_color_balance_runs_three_ranges_in_one_undo_group(runtime, monkeypatch)
     assert len(_methods(calls, "color_balance")) == 3
     assert _methods(calls, "undo_group_start")
     assert _methods(calls, "undo_group_end")
+
+
+def test_color_balance_passes_percentage_values_undivided(runtime, monkeypatch):
+    """GIMP divides color-balance percentages by 100 internally."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    runtime["_execute_command"](
+        "gimp.adjust_color_balance",
+        {
+            "image_id": 1,
+            "layer_id": 7,
+            "cyan_red": [10, 20, -30],
+            "magenta_green": [40, 50, -60],
+            "yellow_blue": [-70, 80, 90],
+        },
+    )
+    # Each call is (mode, preserve_lum, cyan_red, magenta_green, yellow_blue).
+    balances = _methods(calls, "color_balance")
+    assert [call[2] for call in balances] == [10, 20, -30]
+    assert [call[3] for call in balances] == [40, 50, -60]
+    assert [call[4] for call in balances] == [-70, 80, 90]
+
+
+def test_auto_levels_uses_native_histogram_stretch(runtime, monkeypatch):
+    """auto_levels must not call levels() with identity defaults (a no-op)."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    runtime["_execute_command"]("gimp.auto_levels", {"image_id": 1, "layer_id": 7})
+    assert len(_methods(calls, "levels_stretch")) == 1
+    assert not _methods(calls, "levels")
+
+
+def test_adjustments_refresh_drawable_not_removed_apis(runtime, monkeypatch):
+    """In-place edits call drawable.update(), never flush()/image.update()."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    runtime["_execute_command"]("gimp.invert_colors", {"image_id": 1, "layer_id": 7})
+    assert _methods(calls, "drawable.update") == [(0, 0, 2, 2)]
+    assert not hasattr(layer, "flush")
+    assert not hasattr(image, "update")
+
+
+def test_sharpen_merges_filter_with_single_argument(runtime, monkeypatch):
+    """GIMP 3 has no MergeFilterMode; merge_filter takes only the filter."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    runtime["_execute_command"](
+        "gimp.sharpen", {"image_id": 1, "layer_id": 7, "radius": 2.0, "amount": 0.8}
+    )
+    merged = _methods(calls, "merge_filter")
+    assert len(merged) == 1
+    assert len(merged[0]) == 1  # only the filter object
 
 
 @pytest.mark.parametrize("changed", [True, False])
@@ -238,7 +289,6 @@ def test_pixel_change_flag_reflects_digest(runtime, monkeypatch, changed):
         ("gimp.adjust_curves", {"points": [[0, 0], [0, 1]]}),
         ("gimp.adjust_curves", {"points": [[0, 0], [1, 1]], "channel": "luma"}),
         ("gimp.sharpen", {"amount": 11}),
-        ("gimp.auto_levels", {"white_point": 0.1, "black_point": 0.5}),
     ],
 )
 def test_invalid_adjustment_arguments_are_rejected(runtime, monkeypatch, method, params):
@@ -285,6 +335,19 @@ def test_select_by_color_restores_context_on_failure(runtime, monkeypatch):
             "gimp.select_by_color", {"image_id": 1, "color": [255, 0, 0]}
         )
     assert calls["context"] == ["push", "pop"]
+
+
+def test_select_by_color_restores_context_when_setter_fails(runtime, monkeypatch):
+    """A failed context setter after push must still pop (no context leak)."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    glob = runtime["_execute_command"].__globals__["Gimp"]
+    glob.context_set_antialias = lambda *_a: False
+    with pytest.raises(runtime["HostCommandError"], match="configure color selection"):
+        runtime["_execute_command"](
+            "gimp.select_by_color", {"image_id": 1, "color": [255, 0, 0]}
+        )
+    assert calls["context"] == ["push", "pop"]
+    assert calls["selection"] == []
 
 
 @pytest.mark.parametrize(

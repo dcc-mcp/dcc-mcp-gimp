@@ -557,7 +557,8 @@ tools:
 
   - name: auto_levels
     description: >-
-      Apply an auto levels stretch to one unlocked native layer, reporting the
+      Apply GIMP's native auto levels stretch to one unlocked native layer by
+      guessing input endpoints from the layer histogram, reporting the
       before/after pixel SHA-256 without returning pixel data. Undoable in GIMP.
     input_schema:
       type: object
@@ -565,8 +566,6 @@ tools:
       properties:
         image_id: {type: integer, minimum: 1}
         layer_id: {type: integer, minimum: 1}
-        black_point: {type: number, minimum: 0, maximum: 0.5, default: 0.0}
-        white_point: {type: number, minimum: 0.5, maximum: 1, default: 1.0}
       additionalProperties: false
     output_schema: {type: object}
     execution: async

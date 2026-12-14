@@ -1885,8 +1885,22 @@ def _validate_transfer(points: Any) -> list[float]:
     return coordinates
 
 
-def _apply_adjustment(image: Any, drawable: Any, apply, description: str) -> None:
-    """Run one native drawable adjustment and refresh the image.
+def _refresh_drawable(drawable: Any, description: str) -> None:
+    """Refresh one drawable after an in-place native pixel edit.
+
+    GIMP 3 exposes no ``drawable.flush()`` or ``image.update()`` method. The
+    native drawable ``update(x, y, width, height)`` marks the changed region
+    dirty; callers then call ``Gimp.displays_flush()`` to repaint. The region is
+    relative to the drawable origin, so (0, 0, width, height) covers it all.
+    """
+    width = int(drawable.get_width())
+    height = int(drawable.get_height())
+    if not drawable.update(0, 0, width, height):
+        raise HostCommandError("GIMP failed to refresh the adjusted drawable (%s)" % description)
+
+
+def _apply_adjustment(drawable: Any, apply, description: str) -> None:
+    """Run one native drawable adjustment and refresh the edited drawable.
 
     GIMP's drawable adjustment procedures (levels, color_balance, curves,
     invert, ...) mutate pixels in place and register a native undo step, so the
@@ -1894,9 +1908,7 @@ def _apply_adjustment(image: Any, drawable: Any, apply, description: str) -> Non
     """
     if not apply():
         raise HostCommandError("GIMP rejected the %s adjustment" % description)
-    drawable.flush()
-    if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
-        raise HostCommandError("GIMP failed to refresh the adjusted image")
+    _refresh_drawable(drawable, description)
 
 
 def _new_layer(image: Any, name: str, color_value: Any) -> Any:
@@ -2045,20 +2057,11 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             isolated.delete()
     if method == "gimp.auto_levels":
         drawable = _adjustment_drawable(image, params)
-        black_point = _bounded_float(params.get("black_point", 0.0), "black_point", 0.0, 0.5)
-        white_point = _bounded_float(params.get("white_point", 1.0), "white_point", 0.5, 1.0)
-        if white_point <= black_point:
-            raise HostCommandError("white_point must be greater than black_point")
         before = _drawable_pixel_digest(drawable)
-        _apply_adjustment(
-            image,
-            drawable,
-            lambda: drawable.levels(
-                Gimp.HistogramChannel.VALUE,
-                black_point, white_point, False, 1.0, 0.0, 1.0, False
-            ),
-            "auto_levels",
-        )
+        # The native auto-contrast procedure guesses the input endpoints from
+        # the histogram (the Levels dialog's "Auto" button). Calling levels()
+        # with the identity defaults 0..1 / gamma=1 would be a no-op.
+        _apply_adjustment(drawable, lambda: drawable.levels_stretch(), "auto_levels")
         Gimp.displays_flush()
         return {
             "image_id": int(image.get_id()),
@@ -2079,7 +2082,6 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             raise HostCommandError("high_output must be greater than low_output")
         before = _drawable_pixel_digest(drawable)
         _apply_adjustment(
-            image,
             drawable,
             lambda: drawable.levels(
                 Gimp.HistogramChannel.VALUE,
@@ -2104,8 +2106,10 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             value = params.get(name, [0.0, 0.0, 0.0])
             if not isinstance(value, list) or len(value) != 3:
                 raise HostCommandError("%s must be [shadows, midtones, highlights]" % name)
+            # GIMP's native color_balance() divides these by 100 internally, so
+            # pass the validated -100..100 percentage values unchanged.
             return [
-                _bounded_float(component, name, -100.0, 100.0) / 100.0
+                _bounded_float(component, name, -100.0, 100.0)
                 for component in value
             ]
 
@@ -2128,9 +2132,7 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
                     raise HostCommandError("GIMP rejected the color balance adjustment")
         finally:
             image.undo_group_end()
-        drawable.flush()
-        if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
-            raise HostCommandError("GIMP failed to refresh the adjusted image")
+        _refresh_drawable(drawable, "color balance")
         Gimp.displays_flush()
         return {
             "image_id": int(image.get_id()),
@@ -2167,10 +2169,9 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
         ):
             raise HostCommandError("GIMP rejected the sharpen parameters")
         filter_object.update()
-        drawable.merge_filter(filter_object, Gimp.MergeFilterMode.EXPAND_AS_NECESSARY)
-        drawable.flush()
-        if not image.update(0, 0, int(image.get_width()), int(image.get_height())):
-            raise HostCommandError("GIMP failed to refresh the adjusted image")
+        # GIMP 3 has no MergeFilterMode enum; merge_filter takes only the filter.
+        drawable.merge_filter(filter_object)
+        _refresh_drawable(drawable, "sharpen")
         Gimp.displays_flush()
         return {
             "image_id": int(image.get_id()),
@@ -2193,10 +2194,11 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
             "blue": Gimp.HistogramChannel.BLUE,
         }
         before = _drawable_pixel_digest(drawable)
+        # PyGObject infers the point-array length from the annotated array, so
+        # no explicit coordinate count is passed.
         _apply_adjustment(
-            image,
             drawable,
-            lambda: drawable.curves_spline(channels[channel], len(points), points),
+            lambda: drawable.curves_spline(channels[channel], points),
             "curves",
         )
         Gimp.displays_flush()
@@ -2211,7 +2213,7 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
     if method == "gimp.invert_colors":
         drawable = _adjustment_drawable(image, params)
         before = _drawable_pixel_digest(drawable)
-        _apply_adjustment(image, drawable, lambda: drawable.invert(False), "invert")
+        _apply_adjustment(drawable, lambda: drawable.invert(False), "invert")
         Gimp.displays_flush()
         return {
             "image_id": int(image.get_id()),
@@ -2243,15 +2245,19 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
                 if not layers:
                     raise HostCommandError("The image has no drawable to sample for selection")
                 source = layers[0]
-            if not all((
-                Gimp.context_push(),
-                Gimp.context_set_sample_threshold_int(sample_threshold),
-                Gimp.context_set_sample_merged(sample_merged),
-                Gimp.context_set_antialias(True),
-                Gimp.context_set_feather(False),
-            )):
-                raise HostCommandError("GIMP failed to configure color selection")
+            # Push first and guard the very next statement: a setter can fail
+            # after a successful push, so the pop must still run or the caller's
+            # GIMP context leaks into later commands.
+            if not Gimp.context_push():
+                raise HostCommandError("GIMP failed to save the context for color selection")
             try:
+                if not all((
+                    Gimp.context_set_sample_threshold_int(sample_threshold),
+                    Gimp.context_set_sample_merged(sample_merged),
+                    Gimp.context_set_antialias(True),
+                    Gimp.context_set_feather(False),
+                )):
+                    raise HostCommandError("GIMP failed to configure color selection")
                 if not image.select_color(channel_ops[operation_name], source, color):
                     raise HostCommandError("GIMP failed to select by color")
             finally:

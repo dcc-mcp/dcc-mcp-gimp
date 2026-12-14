@@ -46,8 +46,10 @@ data leaves the host. Selection tools return a bounded `bounds` summary, never
 mask bytes. Adjustments mutate pixels in place and are undoable through GIMP's
 normal undo stack — inspect the reported digests (or re-export) to verify a
 change, then undo to revert. `select_by_color` restores the GIMP context after
-the operation; the resulting selection is the tool output and replaces the
-previous selection. `paint_shape` restores the context after the operation.
+the operation; the resulting selection is the tool output. Its `operation`
+defaults to `replace`, which discards the previous selection; use `add`,
+`subtract`, or `intersect` to combine with the existing selection instead.
+`paint_shape` restores the context after the operation.
 All host API calls are typed and marshalled onto GIMP's GLib main thread. The
 bridge
 accepts only authenticated loopback JSON-lines requests and never executes
