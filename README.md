@@ -145,6 +145,12 @@ plan, status, upgrade, uninstall, receipts, exit codes, and troubleshooting.
   counts and SHA-256 digests.
 - Export bounded PNG previews from a native duplicate with `export_preview`;
   `max_width` and `max_height` are 1–2048, preserve aspect ratio and never upscale.
+- Apply bounded tone/color adjustments (`auto_levels`, `adjust_levels`,
+  `adjust_color_balance`, `adjust_curves`, `sharpen`, `invert_colors`) to one
+  unlocked layer, reporting before/after pixel digests without returning pixels.
+- Build selections by color with a threshold (`select_by_color`), invert them
+  (`invert_selection`), or grow/shrink/feather/border them (`modify_selection`);
+  results report bounded selection bounds, not mask bytes.
 - Flatten only with `confirm=true`; overwrite only with `overwrite=true`.
 - Close only bridge-opened displays, and require `discard_changes=true` for
   dirty images.
