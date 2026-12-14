@@ -60,6 +60,15 @@ def test_plugin_exposes_exact_typed_command_catalog():
         "delete_layer",
         "flatten_image",
         "close_image",
+        "auto_levels",
+        "adjust_levels",
+        "adjust_color_balance",
+        "adjust_curves",
+        "sharpen",
+        "invert_colors",
+        "select_by_color",
+        "invert_selection",
+        "modify_selection",
     }
     assert all(('"gimp.%s"' % command) in source for command in commands)
-    assert '"command_count": 25' in source
+    assert '"command_count": 34' in source

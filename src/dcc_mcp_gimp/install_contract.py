@@ -7,7 +7,7 @@ from pathlib import Path
 
 _PLUGIN_NAME = "dcc_mcp_gimp"
 SCHEMA_VERSION = 1
-MIN_CORE_VERSION = "0.19.91"
+MIN_CORE_VERSION = "0.22.2"
 EXIT_OK, EXIT_PREFLIGHT, EXIT_ACQUIRE = 0, 10, 20
 EXIT_INSTALL, EXIT_VERIFY, EXIT_REQUIRES_RESTART = 30, 40, 50
 _VERBS = {"install", "status", "verify", "uninstall", "upgrade"}

@@ -51,7 +51,7 @@ from .install_lifecycle import _next_steps, doctor, plan, verify_install
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Install and verify DCC-MCP GIMP")
+    parser = argparse.ArgumentParser(description="Install and verify DCC Buddy for GIMP")
     subparsers = parser.add_subparsers(dest="verb", required=True)
     for verb in sorted(_VERBS):
         command = subparsers.add_parser(verb)
@@ -263,7 +263,7 @@ def _print_report(report: dict[str, Any], as_json: bool) -> None:
     if as_json:
         print(json.dumps(report, sort_keys=True, separators=(",", ":")))
         return
-    print("DCC-MCP GIMP %s: %s" % (report.get("verb"), report.get("status")))
+    print("DCC Buddy for GIMP %s: %s" % (report.get("verb"), report.get("status")))
     if report.get("destination"):
         print("Profile: %s" % report["destination"])
     verification = report.get("verify") or {}
@@ -281,7 +281,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         if code:
             raise SystemExit(code)
         return
-    parser = argparse.ArgumentParser(description="Install or inspect the DCC-MCP GIMP plug-in")
+    parser = argparse.ArgumentParser(description="Install or inspect DCC Buddy for GIMP")
     parser.add_argument("--destination", type=Path, help="Override the GIMP plug-ins directory")
     parser.add_argument("--doctor", action="store_true", help="Print installation status as JSON")
     args = parser.parse_args(resolved)
@@ -292,11 +292,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             raise SystemExit(1)
         return
     target = install(args.destination)
-    print("Installed DCC-MCP GIMP plug-in to %s; restart GIMP and run the bridge." % target)
+    print("Installed DCC Buddy for GIMP plug-in to %s; restart GIMP and run the bridge." % target)
 
 
 def doctor_main() -> None:
-    parser = argparse.ArgumentParser(description="Inspect the DCC-MCP GIMP plug-in installation")
+    parser = argparse.ArgumentParser(description="Check the installation of DCC Buddy for GIMP")
     parser.add_argument("--destination", type=Path, help="Override the GIMP plug-ins directory")
     result = doctor(parser.parse_args().destination)
     print(json.dumps(result, ensure_ascii=False, indent=2))
