@@ -19,7 +19,7 @@ NEW_TOOLS = (
 )
 
 
-def setup_host(runtime, monkeypatch, *, changed=True):
+def setup_host(runtime, monkeypatch, *, changed=True, config_applies=True):
     """Mock the native drawable/Selection surface and record calls."""
     calls = {"methods": [], "context": [], "selection": []}
     state = {"processed": False}
@@ -39,9 +39,20 @@ def setup_host(runtime, monkeypatch, *, changed=True):
         return True
 
     class Config:
+        def __init__(self):
+            self.properties = {}
+
         def set_property(self, name, value):
             calls["methods"].append(("config.set_property", (name, value)))
-            return True
+            # PyGObject's set_property() returns None; values are read back via
+            # get_property(). config_applies=False simulates GIMP clamping or
+            # rejecting the requested values.
+            if config_applies:
+                self.properties[name] = value
+            return None
+
+        def get_property(self, name):
+            return self.properties.get(name)
 
     class DrawableFilter:
         def __init__(self, drawable, operation, name):
@@ -152,6 +163,31 @@ def test_adjustment_runs_native_method_and_reports_pixel_change(
     assert result["pixels_changed"] is True
     assert len(result["sha256_before"]) == 64
     assert result["sha256_after"] != result["sha256_before"]
+
+
+def test_sharpen_accepts_none_returning_set_property(runtime, monkeypatch):
+    """PyGObject set_property() returns None; success is checked via get_property."""
+    image, layer, calls = setup_host(runtime, monkeypatch)
+    result = runtime["_execute_command"](
+        "gimp.sharpen", {"image_id": 1, "layer_id": 7, "radius": 2.0, "amount": 0.8}
+    )
+    assert _methods(calls, "config.set_property") == [
+        ("std-dev", 2.0),
+        ("scale", 0.8),
+    ]
+    assert _methods(calls, "merge_filter")
+    assert result["radius"] == 2.0
+    assert result["amount"] == 0.8
+
+
+def test_sharpen_rejects_when_config_does_not_apply_values(runtime, monkeypatch):
+    """If GIMP clamps/ignores the requested values, sharpen fails cleanly."""
+    image, layer, calls = setup_host(runtime, monkeypatch, config_applies=False)
+    with pytest.raises(runtime["HostCommandError"], match="sharpen parameters"):
+        runtime["_execute_command"](
+            "gimp.sharpen", {"image_id": 1, "layer_id": 7, "radius": 2.0, "amount": 0.8}
+        )
+    assert not _methods(calls, "merge_filter")
 
 
 def test_adjust_curves_uses_spline_points(runtime, monkeypatch):

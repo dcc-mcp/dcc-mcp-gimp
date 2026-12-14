@@ -2147,10 +2147,24 @@ def _execute_command(method: str, params: Mapping[str, Any]) -> Any:
         if filter_object is None:
             raise HostCommandError("GIMP failed to create the sharpen filter")
         config = filter_object.get_config()
-        if config is None or not all((
-            config.set_property("std-dev", radius),
-            config.set_property("scale", amount),
-        )):
+        if config is None:
+            raise HostCommandError("GIMP failed to read the sharpen filter config")
+        # PyGObject's set_property() returns None, not a success flag. Set both
+        # properties unconditionally, then verify the values the config reports.
+        config.set_property("std-dev", radius)
+        config.set_property("scale", amount)
+        tolerance = 1e-6
+        try:
+            actual_radius = float(config.get_property("std-dev"))
+            actual_amount = float(config.get_property("scale"))
+        except (TypeError, ValueError, RuntimeError) as exc:
+            raise HostCommandError("GIMP rejected the sharpen parameters") from exc
+        if (
+            not math.isfinite(actual_radius)
+            or not math.isfinite(actual_amount)
+            or abs(actual_radius - radius) > tolerance
+            or abs(actual_amount - amount) > tolerance
+        ):
             raise HostCommandError("GIMP rejected the sharpen parameters")
         filter_object.update()
         drawable.merge_filter(filter_object, Gimp.MergeFilterMode.EXPAND_AS_NECESSARY)
