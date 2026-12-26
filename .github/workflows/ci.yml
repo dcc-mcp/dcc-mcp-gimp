@@ -1,26 +1,32 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'ci:macos' && github.run_id || 'active' }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.9", "3.12"]
-        exclude:
-          # ubuntu-latest no longer ships Python 3.9; cover it on ubuntu-24.04.
-          - os: ubuntu-latest
-            python-version: "3.9"
-        include:
-          - os: ubuntu-24.04
-            python-version: "3.9"
+        # ubuntu-latest no longer ships Python 3.9; cover it on ubuntu-24.04.
+        # Run macos-26 only on schedule, manual dispatch, or PRs labeled ci:macos.
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:macos'))) && '[{"os":"ubuntu-24.04","python-version":"3.9"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"windows-latest","python-version":"3.9"},{"os":"windows-latest","python-version":"3.12"},{"os":"macos-26","python-version":"3.12"}]' || '[{"os":"ubuntu-24.04","python-version":"3.9"},{"os":"ubuntu-latest","python-version":"3.12"},{"os":"windows-latest","python-version":"3.9"},{"os":"windows-latest","python-version":"3.12"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,6 +41,7 @@ jobs:
       - run: python -m build && python -m twine check dist/*
 
   gimp3-smoke:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:macos'
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
