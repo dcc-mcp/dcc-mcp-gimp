@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.7.0...v0.7.1) (2026-12-26)
+
+
+### Documentation
+
+* refresh the generated DCC Buddy host matrix pointer ([b9f6360](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/b9f636063de0ca9902929bc6292946cb6cf60378))
+* refresh the generated DCC Buddy host matrix pointer ([62f8c2a](https://github.com/dcc-mcp/dcc-mcp-gimp/commit/62f8c2a00139a7feb9f2e5ccb13200bdfb880eb0))
+
 ## [0.7.0](https://github.com/dcc-mcp/dcc-mcp-gimp/compare/v0.6.1...v0.7.0) (2026-12-14)
 
 
